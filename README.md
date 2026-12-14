@@ -65,8 +65,8 @@ Outside SvelteKit, `new Joltio()` reads `JOLTIO_API_KEY` from the environment.
 
 | Method | Returns |
 |---|---|
-| `query<T>(sql, { limit? })` | Decoded rows: datetimes as `Date`, integers and decimals as `number` (`bigint` past 2^53), dates as `YYYY-MM-DD` |
-| `queryRaw(sql, { limit? })` | The response as sent: `columns`, `rows`, `truncated`, `max_rows_applied` |
+| `query<T>(sql, { limit?, params? })` | Decoded rows: datetimes as `Date`, integers and decimals as `number` (`bigint` past 2^53), dates as `YYYY-MM-DD` |
+| `queryRaw(sql, { limit?, params? })` | The response as sent: `columns`, `rows`, `truncated`, `max_rows_applied` |
 | `coverage(table?)` | First and last data point, rows and freshness per program |
 | `search(q, { column? })` | Search the ESIOS indicator catalog by name |
 | `metadata({ lang?, detail? })` | Schema, programs and global stats |
@@ -74,6 +74,17 @@ Outside SvelteKit, `new Joltio()` reads `JOLTIO_API_KEY` from the environment.
 | `health()` | `true` when the API answers |
 
 Before querying a large table, read `coverage()` instead of `max(datetime)` or `count()`, and always filter by date and program in the SQL.
+
+Pass any value that comes from a user or a URL as a typed placeholder plus `params`, never by building the SQL string: the server binds it, so it cannot change the query.
+
+```ts
+const rows = await joltio.data.query<{ day: string; mwh: number }>(
+  "SELECT toDate(datetime) AS day, sum(energy) AS mwh FROM esios.archives_i90 WHERE program = 'PDBF' AND unit = {unit:String} AND datetime >= {from:Date} AND datetime < {to:Date} GROUP BY day ORDER BY day",
+  { params: { unit, from, to } }
+);
+```
+
+Placeholder types: `String`, `Bool`, `Date`, `Date32`, `DateTime`, `DateTime64`, integers, floats and `Array(...)` of strings or numbers. Every placeholder needs a value and every value a placeholder.
 
 ## Errors
 

@@ -2,7 +2,7 @@ import { decodeRows } from './decode.js';
 import { AuthenticationError, JoltioError, QueryError, RateLimitError } from './errors.js';
 import type { Coverage, DimensionResult, MetadataResult, QueryResult, Row, SearchResult } from './types.js';
 
-export const VERSION = '0.1.2';
+export const VERSION = '0.2.0';
 export const DEFAULT_BASE_URL = 'https://api.joltio.app';
 const API_PREFIX = '/data';
 
@@ -19,6 +19,13 @@ export interface JoltioOptions {
 }
 
 type Params = Record<string, string | number | undefined>;
+
+/* Values for the SQL's typed placeholders, bound by the server. */
+export type QueryParamValue = string | number | boolean;
+export interface QueryOptions {
+	limit?: number;
+	params?: Record<string, QueryParamValue | QueryParamValue[]>;
+}
 
 function envKey(): string | undefined {
 	const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
@@ -80,14 +87,15 @@ export class DataApi {
 		this.#http = http;
 	}
 
-	/* Read-only SQL (ClickHouse dialect). Returns decoded rows: one object per row, datetimes as `Date`. */
-	async query<T extends Row = Row>(sql: string, options: { limit?: number } = {}): Promise<T[]> {
+	/* Read-only SQL (ClickHouse dialect). Returns decoded rows: one object per row, datetimes as `Date`.
+	   `params` fills the SQL's typed placeholders (`{from:Date}`, `{unit:String}`) on the server: use it for any value that comes from a user or a URL, never string concatenation. */
+	async query<T extends Row = Row>(sql: string, options: QueryOptions = {}): Promise<T[]> {
 		return decodeRows<T>(await this.queryRaw(sql, options));
 	}
 
 	/* The response as the API sends it, with `columns`, `truncated` and `max_rows_applied`. */
-	queryRaw(sql: string, { limit }: { limit?: number } = {}): Promise<QueryResult> {
-		return this.#http.request<QueryResult>('POST', `${API_PREFIX}/query`, { body: limit === undefined ? { sql } : { sql, limit } });
+	queryRaw(sql: string, { limit, params }: QueryOptions = {}): Promise<QueryResult> {
+		return this.#http.request<QueryResult>('POST', `${API_PREFIX}/query`, { body: { sql, ...(limit === undefined ? {} : { limit }), ...(params && Object.keys(params).length ? { params } : {}) } });
 	}
 
 	/* First and last data point, row count and freshness per program. Ask this instead of `max(datetime)` or `count()` over a large table. */
