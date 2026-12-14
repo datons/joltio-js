@@ -42,6 +42,16 @@ describe('request contract', () => {
 		expect(headers['User-Agent']).toMatch(/^joltio-js\//);
 	});
 
+	it('sends query params apart from the SQL, and omits them when empty', async () => {
+		const { fn, calls } = fakeFetch(200, result);
+		const data = new Joltio({ apiKey: 'jol_test', fetch: fn }).data;
+		const sql = 'SELECT count() AS n FROM esios.indicators WHERE indicator_id = {id:UInt32}';
+		await data.query(sql, { params: { id: 600 } });
+		expect(JSON.parse(String(calls[0].init.body))).toEqual({ sql, params: { id: 600 } });
+		await data.queryRaw('SELECT 1', { params: {} });
+		expect(JSON.parse(String(calls[1].init.body))).toEqual({ sql: 'SELECT 1' });
+	});
+
 	it('sends GET parameters and drops the undefined ones', async () => {
 		const { fn, calls } = fakeFetch(200, []);
 		await new Joltio({ apiKey: 'k', fetch: fn, baseUrl: 'https://example.test/' }).data.coverage('esios.archives_i90');
